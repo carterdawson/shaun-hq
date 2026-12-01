@@ -1,0 +1,22 @@
+# Every repo in the hq hierarchy. `attach` is the node id (in another repo) that a repo's root hangs under.
+# Repos are cloned to ~/.hq/workspace/<name>, or to the path given in ~/.hq/config.yaml under paths.
+root: shaun-hq
+mounts:
+  - name: shaun-hq
+    url: https://github.com/carterdawson/shaun-hq.git
+    host: github
+    aliases: [me, shaun, personal]
+
+  # Not created yet. Turn on once the repo exists (NFlight org on GitHub).
+  - name: nflight-hq
+    host: github
+    attach: work
+    aliases: [nflight]
+    enabled: false
+
+  # Not created yet. Lives in BTT's GitLab; needs BTT's okay before transcripts go there.
+  - name: btt-hq
+    host: gitlab
+    attach: work
+    aliases: [btt]
+    enabled: false
