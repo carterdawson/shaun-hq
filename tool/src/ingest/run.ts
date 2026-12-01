@@ -1,7 +1,7 @@
 import { commit, syncPush } from "../git.js";
 import { rulesPath, saveRule, type Rule } from "./route.js";
 import type { World } from "../world.js";
-import { GoogleCalendar } from "./calendar.js";
+import { GoogleCalendar, IcsCalendar } from "./calendar.js";
 import { fileMeeting, resolveTarget } from "./file.js";
 import { mergeRecordings } from "./merge.js";
 import { PlaudSource } from "./plaud.js";
@@ -24,8 +24,13 @@ export function sourcesFromConfig(w: World): Sources {
   const cfg = w.local.ingest ?? {};
   const s: Sources = {};
   if (cfg.zoom?.enabled !== false && ZoomSource.configured()) s.zoom = new ZoomSource();
-  if (cfg.plaud?.enabled !== false && cfg.plaud?.command) s.plaud = new PlaudSource(cfg.plaud.command, cfg.plaud.args ?? []);
-  if (cfg.calendar?.enabled !== false && GoogleCalendar.configured()) s.calendar = new GoogleCalendar(cfg.calendar?.calendarId);
+  if (cfg.plaud?.enabled === true || (cfg.plaud?.enabled !== false && cfg.plaud?.command)) {
+    s.plaud = new PlaudSource(cfg.plaud?.command ?? PlaudSource.defaultCommand, cfg.plaud?.command ? cfg.plaud.args ?? [] : PlaudSource.defaultArgs);
+  }
+  if (cfg.calendar?.enabled !== false) {
+    if (IcsCalendar.configured()) s.calendar = new IcsCalendar(process.env.GOOGLE_CALENDAR_ICS!);
+    else if (GoogleCalendar.configured()) s.calendar = new GoogleCalendar(cfg.calendar?.calendarId);
+  }
   return s;
 }
 

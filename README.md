@@ -76,20 +76,23 @@ A copy that arrives after its meeting was filed goes straight to the same place.
 
 ### Setting up the job machine
 
-`~/.hq/config.yaml` (see `tool/config.example.yaml`) and these environment variables:
+Keys go in `~/.hq/env` (one `KEY=value` per line; hq reads it itself, so the scheduled task sees them too).
+Settings go in `~/.hq/config.yaml` (see `tool/config.example.yaml`; everything is optional).
 
-| What | Variables |
+| What | Keys |
 |---|---|
+| Calendar (your Google Calendar's secret iCal address) | `GOOGLE_CALENDAR_ICS` |
 | Zoom (Server-to-Server OAuth app on the account that hosts the meetings) | `ZOOM_ACCOUNT_ID`, `ZOOM_CLIENT_ID`, `ZOOM_CLIENT_SECRET` |
-| Google Calendar (read-only) | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REFRESH_TOKEN` |
 | Claude's proposals | `ANTHROPIC_API_KEY` |
-| Opening PRs/MRs | `GITHUB_TOKEN`, `GITLAB_TOKEN` |
+| Opening PRs/MRs in nflight-hq and btt-hq (later) | `GITHUB_TOKEN`, `GITLAB_TOKEN` |
 
-Plaud comes through Plaud's own MCP server: put its launch command under `ingest.plaud` in the config.
-It signs in once in a browser and keeps its token on that machine.
+Plaud comes through Plaud's own MCP server (`npx -y @plaud-ai/mcp@latest`), which hq starts by itself.
+Sign in once with `npx -y @plaud-ai/mcp@latest install`; it keeps its token in `~/.plaud`.
 
 Zoom only has transcripts for meetings recorded to the cloud with "Create audio transcript" on,
-and only on the host's account.
+and only on the host's account. Its app needs the scopes `cloud_recording:read:list_user_recordings:admin`
+and `cloud_recording:read:recording:admin`.
 
-Schedule it with `tool/scripts/schedule-windows.ps1` (Task Scheduler, 6 AM daily) or the cron line in
-`tool/scripts/crontab.txt`. Try it first with `hq ingest collect --dry-run`.
+`hq doctor` checks each source and prints counts (never transcript text). `hq ingest collect --dry-run`
+shows what the job would queue without changing anything. Then schedule it with
+`tool/scripts/schedule-windows.ps1` (Task Scheduler, 6 AM daily) or the cron line in `tool/scripts/crontab.txt`.

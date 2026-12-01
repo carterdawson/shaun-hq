@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { parseArgs } from "node:util";
 import { add, done, graduate, log, move, overdue, plate, renderPlate, renderTree, setStatus, status, sync } from "./ops.js";
+import { doctor } from "./doctor.js";
 import { answer, collect, daily, fileDecided, sourcesFromConfig, triageText } from "./ingest/run.js";
 import { World, type NodeType, type Status } from "./world.js";
 
@@ -21,6 +22,7 @@ Writing (each one commits, and pushes unless push: false in ~/.hq/config.yaml)
   hq move <id> <new-parent>
   hq graduate <id> <new-parent> [reason...]
   hq sync                            clone or pull every repo in mounts.yaml
+  hq doctor                          check this machine can run the daily job (calendar, Zoom, Plaud, Claude)
 
 Transcripts
   hq ingest daily                    file what's decided, then collect new recordings
@@ -70,6 +72,7 @@ async function main(argv: string[]) {
     case "move": need(2, "move <id> <new-parent>"); return out(move(w, rest[0], rest[1], { push }).message);
     case "graduate": need(2, "graduate <id> <new-parent>"); return out(graduate(w, rest[0], rest[1], rest.slice(2).join(" ") || undefined, { push }).message);
     case "sync": return out(sync(w).join("\n"));
+    case "doctor": return out(await doctor(w, { days: values.days ? Number(values.days) : undefined }));
     case "triage":
       if (rest[0] === "answer") { need(2, 'triage answer "1 yes, 2 btt"'); const r = answer(w, rest.slice(1).join(" ")); return out([...r.applied.map((a) => `${a.n}. ${a.title}: ${a.decision}`), ...r.rules.map((x) => `rule added: ${x}`)].join("\n")); }
       return out(triageText(w));

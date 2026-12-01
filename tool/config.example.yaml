@@ -9,12 +9,11 @@ ingest:
   zoom:
     enabled: true
   calendar:
-    enabled: true
-    calendarId: primary
+    enabled: true                 # reads GOOGLE_CALENDAR_ICS from ~/.hq/env
   plaud:
     enabled: true
-    command: "<the command from Plaud's MCP setup page>"
-    args: []
+    # command: npx.cmd                        # default: npx -y @plaud-ai/mcp@latest
+    # args: ["-y", "@plaud-ai/mcp@latest"]
   llm:
     enabled: true
     model: claude-opus-5-5

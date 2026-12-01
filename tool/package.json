@@ -13,6 +13,7 @@
   "dependencies": {
     "@anthropic-ai/sdk": "^1.15.0",
     "@modelcontextprotocol/sdk": "^1.32.2",
+    "node-ical": "^0.27.7",
     "yaml": "^2.9.1",
     "zod": "^4.6.7"
   },

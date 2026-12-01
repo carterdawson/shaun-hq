@@ -11,16 +11,36 @@ import type { Recording, TranscriptLine } from "./types.js";
  * normalised. Check `hq ingest collect --dry-run` output the first time it runs against the real server.
  */
 export class PlaudSource {
+  static defaultCommand = process.platform === "win32" ? "npx.cmd" : "npx";
+  static defaultArgs = ["-y", "@plaud-ai/mcp@latest"];
   private client?: Client;
+  private idParams = new Map<string, string>();
 
   constructor(private command: string, private args: string[] = []) {}
 
   private async connect(): Promise<Client> {
     if (this.client) return this.client;
     const c = new Client({ name: "hq", version: "0.1.0" });
-    await c.connect(new StdioClientTransport({ command: this.command, args: this.args }));
+    await c.connect(new StdioClientTransport({ command: this.command, args: this.args, env: { ...process.env } as Record<string, string> }));
+    // Plaud doesn't document the id parameter's name for get_transcript/get_note; read it from the tool schemas
+    for (const t of (await c.listTools()).tools) {
+      const props = Object.keys((t.inputSchema as { properties?: Record<string, unknown> }).properties ?? {});
+      const req = ((t.inputSchema as { required?: string[] }).required ?? []);
+      const pick = req.find((k) => /id$/i.test(k)) ?? props.find((k) => /id$/i.test(k)) ?? req[0];
+      if (pick) this.idParams.set(t.name, pick);
+    }
     this.client = c;
     return c;
+  }
+
+  /** Names of the Plaud tools, for hq doctor. */
+  async toolNames(): Promise<string[]> {
+    const c = await this.connect();
+    return (await c.listTools()).tools.map((t) => t.name);
+  }
+
+  private idArg(tool: string, id: string): Record<string, string> {
+    return { [this.idParams.get(tool) ?? "file_id"]: id };
   }
 
   async close() {
@@ -43,12 +63,12 @@ export class PlaudSource {
     for (const f of files) {
       const meta = normaliseFile(f);
       if (!meta || skip(meta.id)) continue;
-      const tr = await this.call("get_transcript", { file_id: meta.id });
+      const tr = await this.call("get_transcript", this.idArg("get_transcript", meta.id));
       const lines = normaliseTranscript(tr);
       if (!lines.length) continue; // not transcribed yet; picked up on a later run
       let summary: string | undefined;
       try {
-        const note = await this.call("get_note", { file_id: meta.id });
+        const note = await this.call("get_note", this.idArg("get_note", meta.id));
         summary = typeof note === "string" ? note : pickString(note, ["note", "summary", "content", "markdown", "text"]);
       } catch { /* no note yet */ }
       const end = meta.end ?? new Date(Date.parse(meta.start) + (meta.durationSec ?? lastT(lines)) * 1000).toISOString();
@@ -107,10 +127,11 @@ function toIso(v: unknown): string | undefined {
 
 export function normaliseFile(f: Record<string, unknown>): { id: string; title: string; start: string; end?: string; durationSec?: number } | undefined {
   const id = pickString(f, ["id", "file_id", "fileId", "uuid"]) ?? (typeof f.id === "number" ? String(f.id) : undefined);
-  const start = toIso(f.start_time ?? f.startTime ?? f.created_at ?? f.createdAt ?? f.recorded_at ?? f.date);
+  const start = toIso(f.start_at ?? f.start_time ?? f.startTime ?? f.created_at ?? f.createdAt ?? f.recorded_at ?? f.date);
   if (!id || !start) return undefined;
-  let durationSec = pickNumber(f, ["duration", "duration_sec", "durationSec", "duration_seconds"]);
-  if (durationSec && durationSec > 36_000) durationSec = durationSec / 1000; // milliseconds
+  // Plaud documents `duration` in milliseconds
+  const ms = pickNumber(f, ["duration", "duration_ms", "durationMs"]);
+  const durationSec = ms !== undefined ? ms / 1000 : pickNumber(f, ["duration_sec", "durationSec", "duration_seconds"]);
   return {
     id,
     title: pickString(f, ["title", "name", "filename", "file_name"]) ?? "Plaud recording",
@@ -130,16 +151,15 @@ export function normaliseTranscript(tr: unknown): TranscriptLine[] {
       return { t, speaker: m[1], text: m[3] };
     });
   }
-  const segs = asArray(tr, ["segments", "transcript", "utterances", "data", "items"]);
-  return segs.map((s) => {
-    let t = pickNumber(s, ["start", "start_time", "startTime", "begin", "offset"]) ?? 0;
-    if (t > 100_000) t = t / 1000; // ms
-    return {
-      t,
-      speaker: pickString(s, ["speaker", "speaker_name", "speakerName", "label"]),
-      text: pickString(s, ["text", "content", "sentence"]) ?? "",
-    };
-  }).filter((l) => l.text);
+  const segs = asArray(tr, ["source_list", "segments", "transcript", "utterances", "data", "items"]);
+  const lines = segs.map((s) => ({
+    t: pickNumber(s, ["start", "start_time", "startTime", "start_ms", "begin", "offset"]) ?? 0,
+    speaker: pickString(s, ["speaker", "speaker_name", "speakerName", "label"]),
+    text: pickString(s, ["text", "content", "sentence"]) ?? "",
+  })).filter((l) => l.text);
+  // timestamps in milliseconds if any is past six hours
+  if (lines.some((l) => l.t > 21_600)) for (const l of lines) l.t = l.t / 1000;
+  return lines;
 }
 
 function lastT(lines: TranscriptLine[]): number {

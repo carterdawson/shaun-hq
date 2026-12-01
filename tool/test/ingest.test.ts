@@ -98,6 +98,8 @@ test("Plaud responses are normalised whatever their shape", () => {
   assert.deepEqual(normaliseFile({ file_id: "abc", name: "Call", start_time: 1764700000000, duration: 600000 }), { id: "abc", title: "Call", start: new Date(1764700000000).toISOString(), end: undefined, durationSec: 600 });
   assert.equal(normaliseFile({ title: "no id" }), undefined);
   assert.deepEqual(normaliseTranscript({ segments: [{ start_time: 1500, speaker: "Speaker 1", content: "hi" }] }), [{ t: 1500, speaker: "Speaker 1", text: "hi" }]);
+  assert.deepEqual(normaliseTranscript({ source_list: [{ start: 65000, speaker: "A", text: "x" }, { start: 3_000_000, speaker: "B", text: "y" }] }).map((l) => l.t), [65, 3000]);
+  assert.equal(normaliseFile({ id: "r1", name: "Walk", start_at: "2026-12-02T18:00:00-08:00", duration: 30000 })!.durationSec, 30);
   assert.deepEqual(normaliseTranscript("Speaker 1 [00:01:05]: hello"), [{ t: 65, speaker: "Speaker 1", text: "hello" }]);
 });
 
@@ -208,4 +210,37 @@ test("Claude's pick is limited to real nodes and carries a reason", async () => 
   assert.equal(sent?.model, "claude-opus-5-5");
   assert.match(sent!.prompt, /nflight-hq:bt-streaming \| BT streaming/);
   assert.doesNotMatch(sent!.prompt, /piano/); // practices aren't filing targets
+});
+
+test("calendar feed: recurring events expand, all-day and cancelled ones drop", async () => {
+  const { eventsFromIcs } = await import("../src/ingest/calendar.js");
+  const ics = [
+    "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:test",
+    "BEGIN:VEVENT", "UID:weekly@x", "DTSTAMP:20261101T000000Z", "DTSTART:20261104T190000Z", "DTEND:20261104T200000Z",
+    "RRULE:FREQ=WEEKLY;BYDAY=WE", "SUMMARY:NFlight Weekly", "ORGANIZER;CN=Hunter:mailto:Hunter@nflight.com",
+    "ATTENDEE;CN=Shaun:mailto:shaun@x.com", "ATTENDEE;CN=Hunter:mailto:hunter@nflight.com", "END:VEVENT",
+    "BEGIN:VEVENT", "UID:allday@x", "DTSTAMP:20261101T000000Z", "DTSTART;VALUE=DATE:20261202", "DTEND;VALUE=DATE:20261203", "SUMMARY:Holiday", "END:VEVENT",
+    "BEGIN:VEVENT", "UID:gone@x", "DTSTAMP:20261101T000000Z", "DTSTART:20261202T170000Z", "DTEND:20261202T173000Z", "STATUS:CANCELLED", "SUMMARY:Cancelled", "END:VEVENT",
+    "BEGIN:VEVENT", "UID:one@x", "DTSTAMP:20261101T000000Z", "DTSTART:20261203T170000Z", "DTEND:20261203T173000Z", "SUMMARY:Patrick 1:1", "END:VEVENT",
+    "END:VCALENDAR", "",
+  ].join("\r\n");
+  const ev = eventsFromIcs(ics, "2026-11-30T00:00:00Z", "2026-12-10T00:00:00Z");
+  assert.deepEqual(ev.map((e) => `${e.title}@${e.start}`), [
+    "NFlight Weekly@2026-12-02T19:00:00.000Z",
+    "Patrick 1:1@2026-12-03T17:00:00.000Z",
+    "NFlight Weekly@2026-12-09T19:00:00.000Z",
+  ]);
+  assert.deepEqual(ev[0].attendees, ["shaun@x.com", "hunter@nflight.com"]);
+  assert.equal(ev[0].organizer, "hunter@nflight.com");
+  assert.notEqual(ev[0].id, ev[2].id);
+});
+
+test("keys file loads without overriding the environment", async () => {
+  const { loadEnvFile } = await import("../src/config.js");
+  const { home } = fixture();
+  write(path.join(home, "env"), '# keys\nHQ_T_A=one\nexport HQ_T_B="two"\nHQ_T_C=three\r\n');
+  process.env.HQ_T_C = "already";
+  assert.deepEqual(loadEnvFile(path.join(home, "env")), ["HQ_T_A", "HQ_T_B"]);
+  assert.equal(process.env.HQ_T_B, "two");
+  assert.equal(process.env.HQ_T_C, "already");
 });

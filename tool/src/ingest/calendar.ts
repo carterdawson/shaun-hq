@@ -1,3 +1,4 @@
+import ical, { type VEvent } from "node-ical";
 import type { CalEvent } from "./types.js";
 
 /**
@@ -70,4 +71,70 @@ interface GList {
     attendees?: { email: string }[];
     organizer?: { email?: string };
   }[];
+}
+
+/**
+ * Google Calendar through its secret iCal address (Settings > your calendar > Integrate calendar >
+ * "Secret address in iCal format"), in GOOGLE_CALENDAR_ICS. No Google Cloud project needed.
+ * Recurring events are expanded, so each weekly meeting gets its own instance.
+ */
+export class IcsCalendar {
+  constructor(
+    private url: string,
+    private fetchImpl: typeof fetch = fetch,
+  ) {}
+
+  static configured(env = process.env): boolean {
+    return Boolean(env.GOOGLE_CALENDAR_ICS);
+  }
+
+  async list(fromIso: string, toIso: string): Promise<CalEvent[]> {
+    const r = await this.fetchImpl(this.url);
+    if (!r.ok) throw new Error(`calendar feed: HTTP ${r.status}`);
+    return eventsFromIcs(await r.text(), fromIso, toIso);
+  }
+}
+
+function pv(v: unknown): string | undefined {
+  if (v === undefined || v === null) return undefined;
+  if (typeof v === "string") return v;
+  if (typeof v === "object" && "val" in (v as object)) return String((v as { val: unknown }).val);
+  return String(v);
+}
+
+function emails(v: unknown): string[] {
+  const list = Array.isArray(v) ? v : v ? [v] : [];
+  return list.map((a) => (pv(a) ?? "").replace(/^mailto:/i, "").toLowerCase()).filter((e) => e.includes("@"));
+}
+
+/** Timed events (and instances of recurring ones) that overlap [from, to]. All-day and cancelled events are dropped. */
+export function eventsFromIcs(text: string, fromIso: string, toIso: string): CalEvent[] {
+  const from = new Date(fromIso);
+  const to = new Date(toIso);
+  const parsed = ical.sync.parseICS(text);
+  const out: CalEvent[] = [];
+  for (const c of Object.values(parsed)) {
+    if (!c || (c as { type?: string }).type !== "VEVENT") continue;
+    const ev = c as VEvent;
+    const instances = ev.rrule
+      ? ical.expandRecurringEvent(ev, { from, to, expandOngoing: true })
+      : [{ start: ev.start, end: ev.end ?? ev.start, isFullDay: ev.datetype === "date", event: ev }];
+    for (const inst of instances) {
+      const e = inst.event;
+      if (inst.isFullDay || e.status === "CANCELLED") continue;
+      const s = new Date(inst.start as unknown as Date);
+      const en = new Date(inst.end as unknown as Date);
+      if (en < from || s > to) continue;
+      out.push({
+        id: ev.rrule ? `${ev.uid}_${s.toISOString()}` : ev.uid,
+        title: pv(e.summary) ?? "(no title)",
+        start: s.toISOString(),
+        end: en.toISOString(),
+        attendees: emails((e as { attendee?: unknown }).attendee),
+        organizer: emails((e as { organizer?: unknown }).organizer)[0],
+        description: pv((e as { description?: unknown }).description),
+      });
+    }
+  }
+  return out.sort((a, b) => a.start.localeCompare(b.start));
 }

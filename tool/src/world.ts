@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { findRoot, loadLocalConfig, loadMounts, type LocalConfig, type Mount, type MountsFile } from "./config.js";
+import { findRoot, loadEnvFile, loadLocalConfig, loadMounts, type LocalConfig, type Mount, type MountsFile } from "./config.js";
 import { getSection, parseFrontmatter } from "./frontmatter.js";
 
 export const NODE_TYPES = ["area", "project", "practice", "person"] as const;
@@ -53,6 +53,7 @@ export class World {
   ) {}
 
   static load(rootDir = findRoot()): World {
+    loadEnvFile();
     const local = loadLocalConfig();
     const w = new World(rootDir, loadMounts(rootDir, local), local);
     for (const m of w.mounts.mounts) {

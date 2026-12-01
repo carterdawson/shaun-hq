@@ -1,2 +1,2 @@
-# Daily at 6 AM local time. Environment variables (Zoom, Google, Anthropic, GitHub/GitLab tokens) come from ~/.hq/env.
-0 6 * * * cd $HOME/.hq/workspace/shaun-hq && set -a && . $HOME/.hq/env && set +a && node tool/dist/cli.js ingest daily >> $HOME/.hq/ingest.log 2>&1
+# Daily at 6 AM local time. Keys come from ~/.hq/env, which hq reads itself.
+0 6 * * * cd $HOME/.hq/workspace/shaun-hq && node tool/dist/cli.js ingest daily >> $HOME/.hq/ingest.log 2>&1

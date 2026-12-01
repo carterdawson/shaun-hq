@@ -41,6 +41,25 @@ export function hqHome(): string {
   return process.env.HQ_HOME ?? path.join(os.homedir(), ".hq");
 }
 
+/**
+ * Load KEY=VALUE lines from ~/.hq/env into process.env (without overriding what's already set),
+ * so the scheduled job and the CLI see the same keys on Windows and Unix alike.
+ */
+export function loadEnvFile(file = path.join(hqHome(), "env")): string[] {
+  if (!fs.existsSync(file)) return [];
+  const loaded: string[] = [];
+  for (const raw of fs.readFileSync(file, "utf8").split(/\r?\n/)) {
+    const line = raw.trim();
+    if (!line || line.startsWith("#")) continue;
+    const m = /^(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$/.exec(line);
+    if (!m) continue;
+    let v = m[2].trim();
+    if ((v.startsWith('"') && v.endsWith('"')) || (v.startsWith("'") && v.endsWith("'"))) v = v.slice(1, -1);
+    if (process.env[m[1]] === undefined) { process.env[m[1]] = v; loaded.push(m[1]); }
+  }
+  return loaded;
+}
+
 export function loadLocalConfig(): LocalConfig {
   const p = path.join(hqHome(), "config.yaml");
   if (!fs.existsSync(p)) return {};
