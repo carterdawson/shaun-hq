@@ -48,3 +48,15 @@ export function appendToSection(body: string, heading: string, line: string): st
   lines.splice(insertAt, 0, ...(needsGap ? ["", line] : [line]));
   return lines.join("\n") + "\n";
 }
+
+/** Replace the body of a "## Heading" section (creating it at the end if missing). */
+export function setSection(body: string, heading: string, content: string): string {
+  const lines = body.replace(/\n+$/, "").split("\n");
+  const start = lines.findIndex((l) => l.trim().toLowerCase() === `## ${heading}`.toLowerCase());
+  const block = ["", ...content.replace(/\n+$/, "").split("\n"), ""];
+  if (start < 0) return `${lines.join("\n")}\n\n## ${heading}\n${block.join("\n")}`;
+  let end = lines.length;
+  for (let i = start + 1; i < lines.length; i++) if (/^## /.test(lines[i])) { end = i; break; }
+  lines.splice(start + 1, end - start - 1, ...block);
+  return lines.join("\n").replace(/\n+$/, "") + "\n";
+}

@@ -1,7 +1,8 @@
 ---
-id: patrick
 type: person
+id: patrick
 title: Patrick
+description: "Patrick, Ascent's developer: talk at least every 5 days."
 owner: shaun
 cadence: 5d
 ---

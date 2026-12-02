@@ -1,7 +1,8 @@
 ---
-id: piano
 type: practice
+id: piano
 title: Piano practice
+description: Daily piano practice.
 owner: shaun
 cadence: daily
 ---

@@ -48,13 +48,36 @@ export interface Proposal {
   by: "rule" | "claude" | "none";
   reason: string;
   rule?: string;
+  /** Proposed answer is "skip" (a rule said so, or it belongs to a corpus's own ingest). */
+  skip?: boolean;
+  /** The corpus whose own ingest handles this recording, e.g. raising-men. */
+  corpus?: string;
+}
+
+/**
+ * A decision or action item pulled from a transcript. `at` and `quote` point at the transcript line
+ * it came from; anything whose quote can't be found in the transcript is dropped, never kept.
+ */
+export interface Extracted {
+  id: string; // a, b, c...
+  kind: "decision" | "action";
+  text: string;
+  owner?: string;
+  due?: string;
+  at: string; // HH:MM:SS in the transcript
+  quote: string; // verbatim words from that line
 }
 
 export type ItemStatus = "pending" | "approved" | "filed" | "skipped" | "failed";
 
-/** A line in the triage queue. Holds no transcript text: titles, times and proposals only. */
+/**
+ * A line in the triage queue. A "recording" item holds no transcript text: titles, times and proposals only.
+ * A "review" item holds the decisions and action items pulled from a meeting already filed in shaun-hq,
+ * waiting for Shaun to keep or drop them (meetings in other repos get theirs in the PR/MR instead).
+ */
 export interface QueueItem {
   n: number;
+  kind?: "recording" | "review";
   key: string;
   title: string;
   start: string;
@@ -69,6 +92,14 @@ export interface QueueItem {
   link?: string;
   error?: string;
   queued_on: string;
+  /** review items: the meeting folder (relative to shaun-hq) and its node. */
+  meeting?: string;
+  node?: string;
+  items?: Extracted[];
+  /** review items: letters Shaun said no to. */
+  dropped?: string[];
+  /** review items: letters Shaun said yes to (when he answers one at a time). */
+  kept?: string[];
 }
 
 export interface LedgerEntry {

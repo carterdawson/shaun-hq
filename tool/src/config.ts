@@ -13,6 +13,20 @@ export interface Mount {
   /** Short words that mean this repo in triage answers, e.g. [btt]. */
   aliases?: string[];
   enabled?: boolean;
+  /**
+   * "hq" (default): a tree of nodes that hq reads and writes.
+   * "corpus": an OKF knowledge repo (like raising-men) with its own corpus.yaml. hq reads its pipeline
+   * and never writes to it.
+   */
+  kind?: "hq" | "corpus";
+  /** corpus only: which corpus.yaml dirs to surface (entities not yet "ready"). Default: every dir with a ready rule. */
+  track?: string[];
+  /** corpus only: what recordings belong to the corpus's own ingest, so the daily job flags them instead of filing. */
+  recordings?: string;
+  /** hq only: pull decisions and action items out of meeting transcripts filed here (default true). */
+  extract?: boolean;
+  /** hq only: "commit" files straight onto the default branch; "pr" opens a PR/MR. Default: commit for the root repo, pr otherwise. */
+  review?: "commit" | "pr";
   /** Filled in at load time: where the checkout lives on this machine. */
   dir?: string;
 }
@@ -33,6 +47,8 @@ export interface LocalConfig {
     plaud?: { enabled?: boolean; command?: string; args?: string[] };
     calendar?: { enabled?: boolean; calendarId?: string };
     llm?: { enabled?: boolean; model?: string; includeExcerpt?: boolean };
+    /** Pull decisions and action items from filed meetings (default true when an Anthropic key is set). */
+    extract?: boolean;
     lookbackDays?: number;
   };
 }

@@ -4,8 +4,10 @@ push: true                                   # push after every hq commit
 timezone: America/Los_Angeles
 # paths:                                     # use checkouts you already have instead of cloning
 #   nflight-hq: C:/code/nflight-hq
+#   raising-men: C:/code/raising-men         # read only; hq shows what's waiting in it
 ingest:
   lookbackDays: 3
+  extract: true                   # pull decisions and action items from filed meetings for review
   zoom:
     enabled: true
   calendar:

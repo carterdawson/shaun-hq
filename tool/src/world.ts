@@ -1,7 +1,17 @@
 import fs from "node:fs";
 import path from "node:path";
 import { findRoot, loadEnvFile, loadLocalConfig, loadMounts, type LocalConfig, type Mount, type MountsFile } from "./config.js";
+import { readCorpus, type CorpusView } from "./corpus.js";
 import { getSection, parseFrontmatter } from "./frontmatter.js";
+
+/**
+ * Every node is a folder with an index.md: an OKF v0.2 concept file whose `type` is one of NODE_TYPES.
+ * Other OKF files in the tree (meetings, transcripts, moved stubs) have other types and aren't nodes.
+ */
+export const NODE_FILE = "index.md";
+export const OKF_VERSION = "0.2";
+/** Folders that never hold nodes. */
+const SKIP_DIRS = new Set(["node_modules", "tool", "inbox", "ingest", "meetings"]);
 
 export const NODE_TYPES = ["area", "project", "practice", "person"] as const;
 export const STATUSES = ["active", "blocked", "waiting", "paused", "done"] as const;
@@ -28,7 +38,7 @@ export interface HqNode {
   body: string;
   mount: Mount;
   dir: string; // absolute folder
-  file: string; // absolute node.md path
+  file: string; // absolute index.md path
   rel: string; // folder relative to the repo root ("" for the repo root)
   parentId?: string;
   children: HqNode[];
@@ -45,6 +55,8 @@ export class World {
   redirects = new Map<string, string>();
   problems: Problem[] = [];
   roots: HqNode[] = [];
+  /** Knowledge repos (kind: corpus) and what's waiting in their pipelines. */
+  corpora: CorpusView[] = [];
 
   constructor(
     public rootDir: string,
@@ -58,9 +70,14 @@ export class World {
     const w = new World(rootDir, loadMounts(rootDir, local), local);
     for (const m of w.mounts.mounts) {
       if (m.enabled === false || !m.dir || !fs.existsSync(m.dir)) continue;
-      w.scanMount(m);
+      if (m.kind === "corpus") w.corpora.push(readCorpus(m));
+      else w.scanMount(m);
     }
     w.link();
+    for (const c of w.corpora) {
+      if (c.problem) w.problems.push({ file: c.mount.dir!, message: `corpus ${c.mount.name}: ${c.problem}` });
+      if (c.attach && !w.nodes.has(c.attach)) w.problems.push({ file: c.mount.dir!, message: `corpus ${c.mount.name} attaches to "${c.attach}", which isn't a node` });
+    }
     return w;
   }
 
@@ -81,7 +98,12 @@ export class World {
     return n;
   }
 
-  /** Root node of a mount (the node.md at the repo root). */
+  /** Corpora that hang under a node. */
+  corporaUnder(id: string): CorpusView[] {
+    return this.corpora.filter((c) => c.attach === id);
+  }
+
+  /** Root node of a mount (the index.md at the repo root). */
   mountRoot(m: Mount): HqNode | undefined {
     for (const n of this.nodes.values()) if (n.mount.name === m.name && n.rel === "") return n;
     return undefined;
@@ -89,10 +111,11 @@ export class World {
 
   private scanMount(m: Mount) {
     const walk = (dir: string) => {
-      const file = path.join(dir, "node.md");
+      const file = path.join(dir, NODE_FILE);
       if (fs.existsSync(file)) this.readNode(m, dir, file);
+      if (fs.existsSync(path.join(dir, "node.md"))) this.problems.push({ file: path.join(dir, "node.md"), message: `rename to ${NODE_FILE} (nodes are OKF concept files now)` });
       for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
-        if (!e.isDirectory() || e.name.startsWith(".") || e.name === "node_modules" || e.name === "tool") continue;
+        if (!e.isDirectory() || e.name.startsWith(".") || SKIP_DIRS.has(e.name)) continue;
         walk(path.join(dir, e.name));
       }
     };
@@ -101,15 +124,19 @@ export class World {
 
   private readNode(m: Mount, dir: string, file: string) {
     const { data, body } = parseFrontmatter<NodeMeta & { moved_to?: string }>(fs.readFileSync(file, "utf8"));
-    if (data.moved_to && !data.id) {
-      this.redirects.set(String(data.moved_to), file);
+    if (!data.type) {
+      this.problems.push({ file, message: "no type (OKF requires one)" });
       return;
     }
-    if (!data.id || !data.type || !data.title) {
-      this.problems.push({ file, message: "node.md needs id, type and title" });
+    if ((data.type as string) === "moved") {
+      if (data.moved_to) this.redirects.set(String(data.moved_to), file);
       return;
     }
-    if (!NODE_TYPES.includes(data.type)) this.problems.push({ file, message: `unknown type "${data.type}"` });
+    if (!NODE_TYPES.includes(data.type)) return; // another kind of OKF file, not a node
+    if (!data.id || !data.title) {
+      this.problems.push({ file, message: "a node needs id and title" });
+      return;
+    }
     if (data.status && !STATUSES.includes(data.status)) this.problems.push({ file, message: `unknown status "${data.status}"` });
     const id = String(data.id);
     if (this.nodes.has(id)) {

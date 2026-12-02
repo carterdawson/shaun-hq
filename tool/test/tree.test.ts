@@ -29,8 +29,8 @@ test("loads nodes across repos and hangs nflight-hq under work", () => {
 
 test("duplicate ids and missing parents are reported", () => {
   const { root } = fixture();
-  write(path.join(root, "music/dup/node.md"), "---\nid: piano\ntype: practice\ntitle: Dup\n---\n");
-  write(path.join(root, "music/orphan/node.md"), "---\nid: orphan\ntype: project\ntitle: Orphan\nparent: nowhere\n---\n");
+  write(path.join(root, "music/dup/index.md"), "---\nid: piano\ntype: practice\ntitle: Dup\n---\n");
+  write(path.join(root, "music/orphan/index.md"), "---\nid: orphan\ntype: project\ntitle: Orphan\nparent: nowhere\n---\n");
   const w = World.load(root);
   assert.equal(w.problems.length, 2);
 });
@@ -58,7 +58,7 @@ test("log, add, set status, plate", () => {
   add(w, "ascent", "Enclosure tooling");
   w = World.load(root);
   assert.equal(w.get("enclosure-tooling").parentId, "ascent");
-  assert.ok(fs.existsSync(path.join(nflight, "ascent/enclosure-tooling/node.md")));
+  assert.ok(fs.existsSync(path.join(nflight, "ascent/enclosure-tooling/index.md")));
   setStatus(w, "bt-streaming", "blocked", "waiting on codec samples");
   w = World.load(root);
   const p = plate(w);
@@ -69,14 +69,14 @@ test("log, add, set status, plate", () => {
 
 test("move within a repo leaves a stub and keeps children", () => {
   const { root, nflight } = fixture();
-  write(path.join(nflight, "ascent/bt-streaming/codec/node.md"), "---\nid: codec\ntype: project\ntitle: Codec\n---\n");
+  write(path.join(nflight, "ascent/bt-streaming/codec/index.md"), "---\nid: codec\ntype: project\ntitle: Codec\n---\n");
   let w = World.load(root);
   move(w, "bt-streaming", "nflight");
   w = World.load(root);
   assert.equal(w.get("bt-streaming").parentId, "nflight");
   assert.equal(w.get("codec").parentId, "bt-streaming");
   assert.ok(w.redirects.has("bt-streaming"));
-  const stub = parseFrontmatter(fs.readFileSync(path.join(nflight, "ascent/bt-streaming/node.md"), "utf8")).data as Record<string, string>;
+  const stub = parseFrontmatter(fs.readFileSync(path.join(nflight, "ascent/bt-streaming/index.md"), "utf8")).data as Record<string, string>;
   assert.equal(stub.moved_to, "bt-streaming");
   assert.deepEqual(w.problems, []);
 });
@@ -100,7 +100,7 @@ test("move across repos copies, removes and stubs", () => {
   assert.equal(n.mount.name, "shaun-hq");
   assert.equal(n.parentId, "music");
   assert.equal(n.meta.parent, "music");
-  assert.ok(fs.existsSync(path.join(nflight, "ascent/bt-streaming/node.md"))); // stub
+  assert.ok(fs.existsSync(path.join(nflight, "ascent/bt-streaming/index.md"))); // stub
   assert.match(gitLog(root)[0], /hq move bt-streaming/);
   assert.match(gitLog(nflight)[0], /hq move bt-streaming/);
 });

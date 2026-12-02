@@ -1,5 +1,7 @@
 # Every repo in the hq hierarchy. `attach` is the node id (in another repo) that a repo's root hangs under.
 # Repos are cloned to ~/.hq/workspace/<name>, or to the path given in ~/.hq/config.yaml under paths.
+# kind: hq (the default) is a tree of nodes hq reads and writes. kind: corpus is an OKF knowledge repo with its
+# own corpus.yaml and pipeline: hq shows what's waiting in it and never writes to it.
 root: shaun-hq
 mounts:
   - name: shaun-hq
@@ -15,8 +17,21 @@ mounts:
     enabled: false
 
   # Not created yet. Lives in BTT's GitLab; needs BTT's okay before transcripts go there.
+  # extract: false keeps BTT transcripts from being sent to Claude for decisions and action items until BTT okays it.
   - name: btt-hq
     host: gitlab
     attach: work
     aliases: [btt]
+    extract: false
     enabled: false
+
+  # The Raising Men knowledge corpus. hq lists guests not yet booked, episodes booked or recorded, and Principles
+  # needing review, under the Raising Men node. Episode recordings are flagged in triage, not filed: the corpus's
+  # own /ingest-episode owns them.
+  - name: raising-men
+    kind: corpus
+    url: https://github.com/carterdawson/raising-men.git
+    host: github
+    attach: raising-men
+    track: [episodes, principles, guests]
+    recordings: Raising Men podcast episode recordings (guest interviews, solo episodes and Q&As recorded for the show)

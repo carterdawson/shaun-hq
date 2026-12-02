@@ -1,7 +1,8 @@
 ---
-id: raising-men
 type: area
-title: Raising Men
+id: comedy
+title: Comedy
+description: Comedy.
 owner: shaun
 ---
 

@@ -1,7 +1,8 @@
 ---
-id: work
 type: area
+id: work
 title: Work
+description: Paid and company work. NFlight and BTT hang here from their own repos.
 owner: shaun
 ---
 

@@ -1,7 +1,8 @@
 ---
-id: family
 type: area
+id: family
 title: Family
+description: Family matters. Private.
 owner: shaun
 visibility: private
 ---

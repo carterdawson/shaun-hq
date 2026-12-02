@@ -21,6 +21,11 @@ export async function doctor(w: World, opts: { days?: number } = {}): Promise<st
   const from = new Date(now.getTime() - days * 86_400_000);
 
   add(w.problems.length === 0, "tree", `${w.nodes.size} nodes in ${w.activeMounts().length} repo(s)${w.problems.length ? `, ${w.problems.length} problem(s): run hq check` : ""}`);
+  for (const m of w.mounts.mounts.filter((x) => x.kind === "corpus" && x.enabled !== false)) {
+    const c = w.corpora.find((x) => x.mount.name === m.name);
+    if (!c) add("skip", `corpus ${m.name}`, `not on this machine (hq sync clones it; the daily job doesn't need it)`);
+    else add(!c.problem, `corpus ${m.name}`, c.problem ?? `${c.items.length} item(s) waiting, read only`);
+  }
   const remote = git(w.rootDir, ["remote", "get-url", "origin"], { allowFail: true });
   add(Boolean(remote), "shaun-hq remote", remote || "no origin remote; commits won't reach GitHub");
 

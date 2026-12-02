@@ -14,7 +14,7 @@ export interface Rule {
   attendee?: string[];
   attendee_domain?: string[];
   source?: "zoom" | "plaud";
-  /** "<mount>:<node-id>" */
+  /** "<mount>:<node-id>", or "skip" for recordings that never get filed (e.g. podcast tapings). */
   to: string;
 }
 
@@ -51,7 +51,9 @@ export function ruleMatches(rule: Rule, m: Meeting): boolean {
 
 export function byRules(rules: Rule[], m: Meeting): Proposal | undefined {
   const r = rules.find((x) => ruleMatches(x, m));
-  return r ? { target: r.to, by: "rule", rule: r.name, reason: `rule "${r.name}"` } : undefined;
+  if (!r) return undefined;
+  if (r.to.trim().toLowerCase() === "skip") return { by: "rule", rule: r.name, skip: true, reason: `rule "${r.name}" says skip` };
+  return { target: r.to, by: "rule", rule: r.name, reason: `rule "${r.name}"` };
 }
 
 /** Every node a meeting could be filed under, as "<mount>:<id>". */
@@ -71,10 +73,13 @@ export async function byClaude(
   if (!cands.length) return { by: "none", reason: "no nodes to file under" };
   const client = opts.client ?? new Anthropic();
   const ids = cands.map((c) => c.target) as [string, ...string[]];
+  // corpora with their own ingest (e.g. Raising Men episodes): flag those recordings rather than file them
+  const corpora = w.corpora.filter((c) => c.mount.recordings).map((c) => ({ name: c.mount.name, what: c.mount.recordings! }));
   const Answer = z.object({
     target: z.enum([...ids, "none"] as [string, ...string[]]),
     confidence: z.enum(["high", "medium", "low"]),
     reason: z.string(),
+    ...(corpora.length ? { corpus_recording: z.enum(["no", ...corpora.map((c) => c.name)] as [string, ...string[]]) } : {}),
   });
 
   const p = m.recordings[0];
@@ -87,6 +92,15 @@ export async function byClaude(
     "Decide where this meeting's transcript should be filed in Shaun's project tree.",
     "Pick the most specific node the meeting is mainly about. If it spans several, pick the one most of the time went to.",
     "Answer \"none\" if nothing fits. Keep the reason to one short sentence that names the evidence (title, attendees or what was discussed).",
+    ...(corpora.length
+      ? [
+        "",
+        "Some recordings belong to a separate knowledge corpus that has its own ingest, and must not be filed here.",
+        "If this recording is one of these, set corpus_recording to its name (and still pick the closest node); otherwise \"no\".",
+        ...corpora.map((c) => `- ${c.name}: ${c.what}`),
+        "Meetings about running the corpus's business (planning, partners, money) are not corpus recordings.",
+      ]
+      : []),
     "",
     "Nodes (target | title | type | path):",
     ...cands.map((c) => `${c.target} | ${c.title} | ${c.type} | ${c.path}`),
@@ -111,6 +125,10 @@ export async function byClaude(
   if (res.stop_reason === "refusal") return { by: "none", reason: "Claude declined to classify this one" };
   const a = res.parsed_output;
   if (!a) return { by: "none", reason: "no usable answer from Claude" };
+  const corpus = (a as { corpus_recording?: string }).corpus_recording;
+  if (corpus && corpus !== "no") {
+    return { by: "claude", skip: true, corpus, reason: `looks like a ${corpus} recording, which ${corpus}'s own ingest handles: ${a.reason}` };
+  }
   if (a.target === "none") return { by: "claude", reason: a.reason };
   return { target: a.target, by: "claude", reason: `${a.reason} (${a.confidence})` };
 }

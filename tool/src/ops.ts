@@ -2,7 +2,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { appendToSection, getSection, parseFrontmatter, stringifyFrontmatter } from "./frontmatter.js";
 import { commit, git, isRepo, syncPush } from "./git.js";
-import { nextItems, NODE_TYPES, STATUSES, type HqNode, type NodeType, type Status, World } from "./world.js";
+import { summarizeCorpus, type CorpusItem } from "./corpus.js";
+import { nextItems, NODE_FILE, NODE_TYPES, STATUSES, type HqNode, type NodeType, type Status, World } from "./world.js";
 
 export function today(tz = process.env.HQ_TZ ?? "America/Los_Angeles", now = new Date()): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
@@ -25,7 +26,10 @@ export function renderTree(w: World, from?: string, opts: { all?: boolean; depth
     lines.push(`${prefix}${top ? "" : last ? "└─ " : "├─ "}${mark} ${n.meta.title} (${n.meta.id})${repo}`);
     if (opts.depth !== undefined && depth >= opts.depth) return;
     const kids = n.children.filter((c) => opts.all || c.meta.status !== "done");
-    kids.forEach((c, i) => show(c, depth + 1, top ? "" : prefix + (last ? "   " : "│  "), i === kids.length - 1, false));
+    const corpora = w.corporaUnder(n.meta.id);
+    const inner = top ? "" : prefix + (last ? "   " : "│  ");
+    kids.forEach((c, i) => show(c, depth + 1, inner, i === kids.length - 1 && !corpora.length, false));
+    corpora.forEach((c, i) => lines.push(`${inner}${i === corpora.length - 1 ? "└─ " : "├─ "}◇ ${c.mount.name} corpus: ${summarizeCorpus(c)}  [${c.mount.name}]`));
   };
   const starts = from ? [w.get(from)] : w.roots;
   starts.forEach((n) => show(n, 0, "", true, true));
@@ -48,6 +52,10 @@ export function status(w: World, id: string): string {
   }
   const log = getSection(n.body, "Log");
   if (log) out.push(`\n## Log (latest 5)\n${log.split("\n").filter((l) => l.trim()).slice(-5).join("\n")}`);
+  for (const c of w.corporaUnder(n.meta.id)) {
+    out.push(`\n## Corpus: ${c.mount.name} (read only)\n${summarizeCorpus(c)}`);
+    for (const i of c.items.slice(0, 10)) out.push(`- ${i.title} (${i.state})`);
+  }
   if (n.children.length) out.push(`\nchildren: ${n.children.map((c) => c.meta.id).join(", ")}`);
   return out.join("\n");
 }
@@ -125,7 +133,17 @@ export function plate(w: World, opts: { owner?: string; under?: string } = {}) {
   const rank: Record<string, number> = { blocked: 0, active: 1, waiting: 2 };
   projects.sort((a, b) => (a.due ?? "9999").localeCompare(b.due ?? "9999") || (rank[a.status] ?? 3) - (rank[b.status] ?? 3) || a.title.localeCompare(b.title));
   const od = overdue(w).filter((o) => !scope || scope.has(o.id));
-  return { projects, overdue: od };
+  const corpora = w.corpora
+    .filter((c) => c.items.length && (!scope || (c.attach && scope.has(c.attach))))
+    .map((c) => ({ name: c.mount.name, under: c.attach, items: c.items }));
+  return { projects, overdue: od, corpora };
+}
+
+/** Group a corpus's waiting items by state, e.g. recorded first, then booked. */
+function byState(items: CorpusItem[]): [string, CorpusItem[]][] {
+  const g = new Map<string, CorpusItem[]>();
+  for (const i of items) g.set(i.state, [...(g.get(i.state) ?? []), i]);
+  return [...g];
 }
 
 export function renderPlate(p: ReturnType<typeof plate>): string {
@@ -139,6 +157,14 @@ export function renderPlate(p: ReturnType<typeof plate>): string {
   for (const x of p.projects) {
     out.push(`  ${STATUS_MARK[x.status] ?? "●"} ${x.title} (${x.id}) ${x.status}${x.due ? `, due ${x.due}` : ""}`);
     for (const s of x.next.slice(0, 3)) out.push(`      - ${s}`);
+  }
+  for (const c of p.corpora) {
+    out.push("", `Waiting in the ${c.name} corpus (it runs its own pipeline):`);
+    for (const [state, items] of byState(c.items)) {
+      out.push(`  ◇ ${state}: ${items.length}`);
+      for (const i of items.slice(0, 5)) out.push(`      - ${i.title}`);
+      if (items.length > 5) out.push(`      - and ${items.length - 5} more`);
+    }
   }
   return out.join("\n");
 }
@@ -205,6 +231,7 @@ export interface AddOpts {
   cadence?: string;
   id?: string;
   slug?: string;
+  description?: string;
   push?: boolean;
 }
 
@@ -218,8 +245,8 @@ export function add(w: World, parentId: string, title: string, opts: AddOpts = {
   const dir = path.join(parent.dir, slug);
   if (fs.existsSync(dir)) throw new Error(`${dir} already exists`);
   fs.mkdirSync(dir, { recursive: true });
-  const file = path.join(dir, "node.md");
-  const meta: Record<string, unknown> = { id, type, title, status: type === "project" ? opts.status ?? "active" : opts.status, owner: opts.owner, cadence: opts.cadence };
+  const file = path.join(dir, NODE_FILE);
+  const meta: Record<string, unknown> = { type, id, title, description: opts.description, status: type === "project" ? opts.status ?? "active" : opts.status, owner: opts.owner, cadence: opts.cadence };
   const body = type === "project"
     ? `## Now\n\n## Next\n\n## Waiting on\n\n## Decisions\n\n## Log\n\n- ${today()}: created\n`
     : `## Notes\n\n## Log\n\n- ${today()}: created\n`;
@@ -254,7 +281,7 @@ export function move(w: World, id: string, newParentId: string, opts: { graduate
   }
 
   // 2) rewrite the moved node's frontmatter (parent is implied by folder in-repo; explicit across repos)
-  const movedFile = path.join(dest, "node.md");
+  const movedFile = path.join(dest, NODE_FILE);
   const parsed = parseFrontmatter<Record<string, unknown>>(fs.readFileSync(movedFile, "utf8"));
   const meta = { ...parsed.data };
   if (sameRepo) delete meta.parent; else meta.parent = newParentId;
@@ -266,8 +293,14 @@ export function move(w: World, id: string, newParentId: string, opts: { graduate
 
   // 3) stub at the old path so old links still lead somewhere
   fs.mkdirSync(oldDir, { recursive: true });
-  const stub = path.join(oldDir, "node.md");
-  fs.writeFileSync(stub, stringifyFrontmatter({ moved_to: id, moved_on: date, now_under: newParentId, repo: np.mount.name }, `Moved. See ${id} under ${newParentId}.\n`));
+  const stub = path.join(oldDir, NODE_FILE);
+  const where = sameRepo
+    ? `[${n.meta.title}](${path.relative(oldDir, path.join(dest, NODE_FILE)).split(path.sep).join("/")})`
+    : `${n.meta.title} (${id}) in ${np.mount.name}`;
+  fs.writeFileSync(stub, stringifyFrontmatter(
+    { type: "moved", title: `Moved: ${n.meta.title}`, moved_to: id, moved_on: date, now_under: newParentId, repo: np.mount.name },
+    `Moved on ${date}. Now at ${where}, under ${np.meta.title}.\n`,
+  ));
 
   const verb = opts.graduate ? "graduate" : "move";
   const msg = `hq ${verb} ${id}: ${oldParent} -> ${newParentId}`;
@@ -301,7 +334,8 @@ export function sync(w: World): string[] {
         git(path.dirname(m.dir), ["clone", m.url, m.dir]);
         out.push(`${m.name}: cloned`);
       } else if (isRepo(m.dir)) {
-        git(m.dir, ["pull", "--rebase", "--autostash"], { allowFail: true });
+        // a corpus is read only here: fast-forward, never rebase local work into it
+        git(m.dir, m.kind === "corpus" ? ["pull", "--ff-only"] : ["pull", "--rebase", "--autostash"], { allowFail: true });
         out.push(`${m.name}: pulled`);
       }
     } catch (e) {

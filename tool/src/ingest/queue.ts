@@ -30,7 +30,7 @@ export function saveQueue(w: World, q: QueueFile): void {
   // keep finished items for two weeks so "what happened to X" can be answered, then drop them
   const cutoff = Date.now() - 14 * 86_400_000;
   q.items = q.items.filter((i) => i.status === "pending" || i.status === "approved" || i.status === "failed" || Date.parse(i.queued_on) > cutoff);
-  const header = "# hq triage queue. Written by `hq ingest`. To decide an item set `decision:` to yes, skip, or a target\n# (a node id, a repo alias like btt, or <repo>:<node-id>). Holds no transcript text.\n";
+  const header = "# hq triage queue. Written by `hq ingest`; answer with `hq triage answer` or Claude's triage_answer.\n# Recording items hold no transcript text. Review items hold what was pulled from meetings already filed in shaun-hq.\n";
   fs.writeFileSync(p, header + YAML.stringify(q, { lineWidth: 0 }));
 }
 
@@ -100,13 +100,15 @@ export function dropPending(key: string): void {
 
 export interface Answer {
   n: number;
+  /** One pulled item of a review, e.g. "b" in "4b skip". */
+  letter?: string;
   decision: string; // yes | skip | <target>
   always: boolean;
 }
 
 /**
  * Parse Shaun's reply to the morning list, e.g. "2 yes, 3 btt, 4 skip", "1-3 yes", "all yes",
- * "3 nflight always". A bare "yes" works when only one item is pending.
+ * "3 nflight always", or for a review "5 yes, 5b skip". A bare "yes" works when only one item is pending.
  */
 export function parseAnswers(text: string, pendingNs: number[]): Answer[] {
   const out: Answer[] = [];
@@ -114,8 +116,11 @@ export function parseAnswers(text: string, pendingNs: number[]): Answer[] {
   for (const part of parts) {
     const words = part.split(/\s+/);
     let ns: number[] = [];
+    let letter: string | undefined;
     const first = words[0].toLowerCase().replace(/[:.)#]/g, "");
-    if (first === "all") { ns = [...pendingNs]; words.shift(); }
+    const lettered = /^(\d+)([a-z])$/.exec(first);
+    if (lettered) { ns = [Number(lettered[1])]; letter = lettered[2]; words.shift(); }
+    else if (first === "all") { ns = [...pendingNs]; words.shift(); }
     else if (/^\d+-\d+$/.test(first)) {
       const [a, b] = first.split("-").map(Number);
       ns = pendingNs.filter((n) => n >= a && n <= b);
@@ -129,7 +134,7 @@ export function parseAnswers(text: string, pendingNs: number[]): Answer[] {
     if (/^(y|yes|ok|okay|yep|approve|good|👍)$/.test(decision)) decision = "yes";
     else if (/^(n|no|skip|drop|ignore|delete|nope)$/.test(decision)) decision = "skip";
     if (!decision) throw new Error(`No decision in "${part}".`);
-    for (const n of ns) out.push({ n, decision, always });
+    for (const n of ns) out.push(letter ? { n, letter, decision, always } : { n, decision, always });
   }
   return out;
 }

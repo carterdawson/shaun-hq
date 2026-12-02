@@ -147,13 +147,19 @@ test("daily flow: collect, answer, file, late copy, no repeats", async () => {
   const branches = execFileSync("git", ["branch", "--list", "hq/*"], { cwd: nflight, encoding: "utf8" });
   assert.match(branches, /hq\/meeting-2026-12-02-1101-nflight-weekly/);
   const files = execFileSync("git", ["show", "--name-only", "--format=", branches.trim().replace(/^\*?\s*/, "")], { cwd: nflight, encoding: "utf8" });
-  assert.match(files, /meetings\/2026-12-02-1101-nflight-weekly\.md/);
-  assert.match(files, /meetings\/2026-12-02-1101-nflight-weekly-plaud\.md/);
+  assert.match(files, /meetings\/2026-12-02-1101-nflight-weekly\/index\.md/);
+  assert.match(files, /meetings\/2026-12-02-1101-nflight-weekly\/transcript\.md/);
+  assert.match(files, /meetings\/2026-12-02-1101-nflight-weekly\/transcript-plaud\.md/);
   assert.ok(!fs.existsSync(path.join(nflight, "meetings")));
   // shaun-hq (root) gets a direct commit
-  const walkFile = path.join(root, "music/meetings/2026-12-02-1800-walk-and-talk.md");
+  const walkFile = path.join(root, "music/meetings/2026-12-02-1800-walk-and-talk/transcript.md");
   assert.ok(fs.existsSync(walkFile));
-  assert.match(fs.readFileSync(walkFile, "utf8"), /\*\*A\*\* \[00:00:00\]: plaud text/);
+  assert.match(fs.readFileSync(walkFile, "utf8"), /^type: transcript$/m);
+  assert.match(fs.readFileSync(walkFile, "utf8"), /\[00:00:00\] A: plaud text/);
+  const walkNotes = fs.readFileSync(path.join(root, "music/meetings/2026-12-02-1800-walk-and-talk/index.md"), "utf8");
+  assert.match(walkNotes, /^type: meeting$/m);
+  assert.match(walkNotes, /\[Plaud transcript\]\(transcript\.md\)/);
+  assert.match(fs.readFileSync(path.join(root, "music/index.md"), "utf8"), /meeting filed: \[Walk and talk\]\(meetings\/2026-12-02-1800-walk-and-talk\/index\.md\)/);
   assert.match(gitLog(root).join("\n"), /hq: file meeting "Walk and talk"/);
   assert.ok(!fs.existsSync(path.join(home, "pending", "cal-ev1.json")));
 
@@ -184,8 +190,10 @@ test("a copy that turns up after filing goes straight to the same place", async 
   const c = await collect(World.load(root), fakeSources([walk, late], []), { now, llm: false });
   assert.equal(c.queued.length, 0);
   assert.equal(c.autoFiled.length, 1);
-  assert.deepEqual(fs.readdirSync(path.join(root, "music/meetings")).sort(), ["2026-12-02-1800-walk-and-talk-zoom.md", "2026-12-02-1800-walk-and-talk.md"]);
-  assert.match(fs.readFileSync(path.join(root, "music/meetings/2026-12-02-1800-walk-and-talk.md"), "utf8"), /plaud text/); // original untouched
+  const folder = path.join(root, "music/meetings/2026-12-02-1800-walk-and-talk");
+  assert.deepEqual(fs.readdirSync(folder).sort(), ["index.md", "transcript-zoom.md", "transcript.md"]);
+  assert.match(fs.readFileSync(path.join(folder, "transcript.md"), "utf8"), /plaud text/); // original untouched
+  assert.match(fs.readFileSync(path.join(folder, "index.md"), "utf8"), /\[Zoom transcript\]\(transcript-zoom\.md\)/);
 });
 
 test("Claude's pick is limited to real nodes and carries a reason", async () => {

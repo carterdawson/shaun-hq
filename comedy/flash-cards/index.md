@@ -1,7 +1,8 @@
 ---
-id: flash-cards
 type: practice
+id: flash-cards
 title: Comedy flash cards
+description: Daily comedy flash cards.
 owner: shaun
 cadence: daily
 ---

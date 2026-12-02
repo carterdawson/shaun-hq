@@ -1,7 +1,8 @@
 ---
-id: music
 type: area
+id: music
 title: Music
+description: Music.
 owner: shaun
 ---
 
