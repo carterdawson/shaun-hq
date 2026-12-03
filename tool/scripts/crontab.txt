@@ -1,2 +1,0 @@
-# Daily at 6 AM local time. Keys come from ~/.hq/env, which hq reads itself.
-0 6 * * * cd $HOME/.hq/workspace/shaun-hq && node tool/dist/cli.js ingest daily >> $HOME/.hq/ingest.log 2>&1

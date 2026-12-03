@@ -1,11 +1,8 @@
 # Routing rules for meeting transcripts, checked in order before Claude is asked.
 # Conditions in one rule must all match: title (case-insensitive regex), attendee, attendee_domain, source.
-# to: <repo>:<node-id>. Answering triage with "always" (e.g. "3 btt always") appends a rule here.
+# to: <repo>:<node-id>. Answering triage with "always" (e.g. "3 nflight always") appends a rule here.
 rules: []
-# Ready to turn on once the repos exist:
+# Ready to turn on once nflight-hq exists:
 #  - name: NFlight Weekly
 #    title: nflight weekly
 #    to: nflight-hq:nflight
-#  - name: BTT people
-#    attendee_domain: [<btt email domain>]
-#    to: btt-hq:btt

@@ -3,6 +3,8 @@
 # kind: hq (the default) is a tree of nodes hq reads and writes. kind: corpus is an OKF knowledge repo with its
 # own corpus.yaml and pipeline: hq shows what's waiting in it and never writes to it.
 root: shaun-hq
+account: shaun        # the Claude account this tree runs as
+hq: ">=0.4.0"         # the hq tool version this tree needs (github.com/carterdawson/hq)
 mounts:
   - name: shaun-hq
     url: https://github.com/carterdawson/shaun-hq.git
@@ -16,14 +18,19 @@ mounts:
     aliases: [nflight]
     enabled: false
 
-  # Not created yet. Lives in BTT's GitLab; needs BTT's okay before transcripts go there.
-  # extract: false keeps BTT transcripts from being sent to Claude for decisions and action items until BTT okays it.
+  # BTT's repo, on BTT's GitLab. It runs in BTT's Claude account, so this account never clones, reads or
+  # files into it: it shows in the tree by name only. The guard keeps BTT meetings out of this account,
+  # Plaud included: a recording in Plaud's BTT folder, with BTT in its title, or recorded during a calendar
+  # event with someone at BTT's domain is never read here.
   - name: btt-hq
     host: gitlab
     attach: work
     aliases: [btt]
-    extract: false
-    enabled: false
+    account: btt
+    guard:
+      plaud_folders: [BTT]
+      attendee_domains: []      # TODO: BTT's email domain(s), e.g. [btt.example]
+      titles: ["\\bbtt\\b"]
 
   # The Raising Men knowledge corpus. hq lists guests not yet booked, episodes booked or recorded, and Principles
   # needing review, under the Raising Men node. Episode recordings are flagged in triage, not filed: the corpus's

@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "hq": {
+      "command": "hq-mcp",
+      "args": []
+    }
+  }
+}
