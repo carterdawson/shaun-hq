@@ -14,6 +14,8 @@ items:
       by: claude
       target: nflight-hq:nflight
       reason: Shaun and Patrick's sync covering most NFlight projects (Ascent V2, streamer, metrics, marketing, office) (high)
-    status: pending
+    status: filed
     queued_on: 2026-12-03T21:13:45.101Z
     decision: yes
+    filed_to: nflight-hq:nflight
+    link: https://github.com/NFlight-Technology/nflight-hq/pull/1
