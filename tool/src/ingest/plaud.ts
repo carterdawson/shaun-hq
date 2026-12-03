@@ -100,7 +100,7 @@ export function asArray(v: unknown, keys: string[]): Record<string, unknown>[] {
   return [];
 }
 
-function pickString(o: unknown, keys: string[]): string | undefined {
+export function pickString(o: unknown, keys: string[]): string | undefined {
   if (!o || typeof o !== "object") return undefined;
   for (const k of keys) {
     const v = (o as Record<string, unknown>)[k];
@@ -118,7 +118,7 @@ function pickNumber(o: Record<string, unknown>, keys: string[]): number | undefi
   return undefined;
 }
 
-function toIso(v: unknown): string | undefined {
+export function toIso(v: unknown): string | undefined {
   if (v === undefined || v === null || v === "") return undefined;
   if (typeof v === "number") return new Date(v > 1e12 ? v : v * 1000).toISOString();
   const d = new Date(String(v));

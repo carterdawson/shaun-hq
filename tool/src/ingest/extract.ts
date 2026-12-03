@@ -14,7 +14,8 @@ import { fmtTime } from "./vtt.js";
  * Shaun approves it.
  */
 
-export type Extractor = (m: Meeting, nodeTitle: string) => Promise<Extracted[]>;
+/** Returns the pulled items, or undefined when there is nothing to go on (the meeting is filed without a review). */
+export type Extractor = (m: Meeting, nodeTitle: string) => Promise<Extracted[] | undefined>;
 
 const MAX_CHARS = 400_000;
 

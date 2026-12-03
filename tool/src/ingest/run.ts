@@ -133,7 +133,7 @@ export async function collect(w: World, sources: Sources, opts: { days?: number;
   return report;
 }
 
-function commitInbox(w: World, message: string, extra: string[] = []) {
+export function commitInbox(w: World, message: string, extra: string[] = []) {
   const ok = commit(w.rootDir, [queuePath(w), ledgerPath(w), rulesPath(w), ...extra.map((p) => path.join(w.rootDir, p))], message);
   if (ok && (w.local.push ?? true)) {
     try { syncPush(w.rootDir); } catch (e) { console.error(`(push failed: ${(e as Error).message})`); }
@@ -260,7 +260,9 @@ export async function fileDecided(w: World, opts: { dryRun?: boolean; extractor?
       if (!m) throw new Error("transcript isn't on this machine (it may have been filed from another one)");
       if (opts.dryRun) { report.filed.push({ n: item.n, title: item.title, target: `${node.mount.name}:${node.meta.id}`, note: "dry run" }); continue; }
       const meeting = { ...m, title: item.title };
-      const extractor = opts.extractor === null ? undefined : opts.extractor ?? extractorFor(w, node.mount.extract);
+      // a repo with extract: false (btt-hq) never gets extraction, whoever supplies the extractor
+      const allowed = node.mount.extract !== false && w.local.ingest?.extract !== false;
+      const extractor = !allowed || opts.extractor === null ? undefined : opts.extractor ?? extractorFor(w, node.mount.extract);
       let pulled: Extracted[] | undefined;
       let extractNote: string | undefined;
       if (extractor) {

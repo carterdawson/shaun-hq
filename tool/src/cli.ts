@@ -3,6 +3,8 @@ import { parseArgs } from "node:util";
 import { add, done, graduate, log, move, overdue, plate, renderPlate, renderTree, setStatus, status, sync } from "./ops.js";
 import { doctor } from "./doctor.js";
 import { answer, collect, daily, fileDecided, sourcesFromConfig, triageText } from "./ingest/run.js";
+import { pulledFromDir, routingBrief, seenList, setRoute, transcriptOf } from "./ingest/assist.js";
+import { dropSources } from "./ingest/drop.js";
 import { World, type NodeType, type Status } from "./world.js";
 
 const HELP = `hq: your project tree across shaun-hq, nflight-hq, btt-hq and friends
@@ -26,8 +28,15 @@ Writing (each one commits, and pushes unless push: false in ~/.hq/config.yaml)
 
 Transcripts
   hq ingest daily                    file what's decided, then collect new recordings
-  hq ingest collect [--days N] [--dry-run] [--no-llm]
-  hq ingest file [--dry-run]         file every queue item that has a decision
+  hq ingest collect [--days N] [--dry-run] [--no-llm] [--from <dir>]
+                                     --from: take recordings and events from JSON files (see README)
+  hq ingest file [--dry-run] [--pulled <dir>]
+                                     file every queue item that has a decision; --pulled: decisions and
+                                     action items Claude wrote to <dir>/<n>.json
+  hq ingest seen                     source ids already queued or filed ("plaud:abc")
+  hq ingest show <n>                 a recording's details and the nodes it can go under
+  hq ingest route <n> <target|skip> <reason...> [--corpus name] [--confidence high|medium|low]
+  hq ingest transcript <n>           the whole transcript of an item waiting to be filed
   hq triage                          what still needs a decision
   hq triage answer "<answers>"       e.g. "1 yes, 2 btt, 3 skip", "4 nflight always"
 `;
@@ -45,6 +54,10 @@ async function main(argv: string[]) {
       owner: { type: "string" },
       id: { type: "string" },
       days: { type: "string" },
+      from: { type: "string" },
+      pulled: { type: "string" },
+      corpus: { type: "string" },
+      confidence: { type: "string" },
       "dry-run": { type: "boolean" },
       "no-llm": { type: "boolean" },
       "no-push": { type: "boolean" },
@@ -80,8 +93,19 @@ async function main(argv: string[]) {
       const sub = rest[0] ?? "daily";
       const dryRun = values["dry-run"];
       const llm = values["no-llm"] ? false : undefined;
-      if (sub === "collect") return out(await collect(w, sourcesFromConfig(w), { days: values.days ? Number(values.days) : undefined, dryRun, llm }));
-      if (sub === "file") return out(await fileDecided(w, { dryRun }));
+      if (sub === "collect") {
+        if (values.from) {
+          const src = dropSources(values.from);
+          const r = await collect(w, src, { days: values.days ? Number(values.days) : undefined, dryRun, llm: llm ?? false });
+          return out({ ...r, errors: [...r.errors, ...src.problems] });
+        }
+        return out(await collect(w, sourcesFromConfig(w), { days: values.days ? Number(values.days) : undefined, dryRun, llm }));
+      }
+      if (sub === "file") return out(await fileDecided(w, { dryRun, extractor: values.pulled ? pulledFromDir(w, values.pulled) : undefined }));
+      if (sub === "seen") return out(seenList(w).join("\n"));
+      if (sub === "show") { need(2, "ingest show <n>"); return out(routingBrief(w, Number(rest[1]))); }
+      if (sub === "route") { need(4, "ingest route <n> <target|skip> <reason>"); return out(setRoute(w, Number(rest[1]), rest[2], rest.slice(3).join(" "), { corpus: values.corpus, confidence: values.confidence })); }
+      if (sub === "transcript") { need(2, "ingest transcript <n>"); return out(transcriptOf(w, Number(rest[1]))); }
       if (sub === "daily") return out(await daily(w, sourcesFromConfig(w), { llm }));
       throw new Error(`unknown: hq ingest ${sub}`);
     }

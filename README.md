@@ -72,16 +72,21 @@ Tools: `tree`, `status`, `plate`, `overdue`, `log`, `add`, `set_status`, `done`,
 
 ## Meeting transcripts
 
-`hq ingest daily` runs once a day on an always-on machine:
+Each morning a Claude routine runs the job, so nothing runs on your own machines
+(`tool/ROUTINE.md` has its instructions). It:
 
-1. **Files** anything you've already decided (from the queue in `inbox/triage/queue.yaml`).
-2. **Collects** new recordings from the last 3 days: Zoom cloud transcripts and Plaud transcripts.
+1. **Collects** new recordings from the last 3 days: Zoom and Plaud transcripts, read through Claude's connectors
+   and handed to `hq ingest collect --from <folder>`.
 3. **Matches** each to your Google Calendar event, and **merges** Zoom and Plaud copies of the same meeting
    (same event, or overlapping by more than half). Zoom becomes the main transcript (real speaker names);
    the Plaud copy is filed beside it as `transcript-plaud.md`.
 4. **Proposes** a home: rules in `ingest/rules.yaml` first, then Claude picks from the tree with a one-line reason.
-5. **Queues** it for you. The queue holds titles, times and proposals only; transcripts wait on the job
-   machine in `~/.hq/pending/` until you decide, so nothing from BTT lands in this repo.
+5. **Queues** it for you and posts the triage list. The queue holds titles, times and proposals only; transcripts
+   wait in hq's home folder (`/mnt/project-files/.hq/pending/` for the routine) until you decide, so nothing from
+   BTT lands in this repo.
+
+When you answer, a Claude session records it, pulls decisions and action items from the meetings you placed,
+and files them.
 
 You answer like `1 yes, 2 btt, 3 skip`. Add `always` (`3 btt always`) to make it a rule; `3 skip always`
 makes a skip rule (`to: skip` in `ingest/rules.yaml`). A podcast taping is proposed as `→ skip`, so `yes` skips it.
@@ -112,9 +117,12 @@ Turn extraction off for this machine with `ingest: { extract: false }` in `~/.hq
 A copy that arrives after its meeting was filed goes straight to the same place.
 `inbox/ledger.jsonl` records every source id seen, so nothing is filed twice.
 
-### Setting up the job machine
+### Running it on your own machine instead
 
-Keys go in `~/.hq/env` (one `KEY=value` per line; hq reads it itself, so the scheduled task sees them too).
+The original setup still works if you ever want it: `hq ingest daily` on an always-on machine, with
+Zoom, Plaud, calendar and Anthropic keys of its own.
+
+Keys go in `~/.hq/env` (one `KEY=value` per line; hq reads it itself, so a scheduled task sees them too).
 Settings go in `~/.hq/config.yaml` (see `tool/config.example.yaml`; everything is optional).
 
 | What | Keys |
@@ -125,12 +133,5 @@ Settings go in `~/.hq/config.yaml` (see `tool/config.example.yaml`; everything i
 | Opening PRs/MRs in nflight-hq and btt-hq (later) | `GITHUB_TOKEN`, `GITLAB_TOKEN` |
 
 Plaud comes through Plaud's own MCP server (`npx -y @plaud-ai/mcp@latest`), which hq starts by itself.
-Sign in once with `npx -y @plaud-ai/mcp@latest install`; it keeps its token in `~/.plaud`.
-
-Zoom only has transcripts for meetings recorded to the cloud with "Create audio transcript" on,
-and only on the host's account. Its app needs the scopes `cloud_recording:read:list_user_recordings:admin`
-and `cloud_recording:read:recording:admin`.
-
-`hq doctor` checks each source and prints counts (never transcript text). `hq ingest collect --dry-run`
-shows what the job would queue without changing anything. Then schedule it with
-`tool/scripts/schedule-windows.ps1` (Task Scheduler, 6 AM daily) or the cron line in `tool/scripts/crontab.txt`.
+`hq doctor` checks each source and prints counts (never transcript text). Schedule it with
+`tool/scripts/schedule-windows.ps1` or the cron line in `tool/scripts/crontab.txt`.
