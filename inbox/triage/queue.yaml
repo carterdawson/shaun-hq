@@ -1,0 +1,17 @@
+# hq triage queue. Written by `hq ingest`; answer with `hq triage answer` or Claude's triage_answer.
+# Recording items hold no transcript text. Review items hold what was pulled from meetings already filed in shaun-hq.
+next_n: 2
+items:
+  - n: 1
+    key: plaud-of_9d2e46b09126990a3c915c30dc3d3cde
+    title: "11-30 Meeting: Sales Reporting, AI Marketing, Product Development, and Project Coordination"
+    start: 2026-11-30T17:41:02.078Z
+    end: 2026-11-30T18:53:09.078Z
+    sources:
+      - source: plaud
+        id: of_9d2e46b09126990a3c915c30dc3d3cde
+    proposal:
+      by: none
+      reason: no rule matched
+    status: pending
+    queued_on: 2026-12-03T21:13:45.101Z
