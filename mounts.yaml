@@ -11,12 +11,12 @@ mounts:
     host: github
     aliases: [me, shaun, personal]
 
-  # Not created yet. Turn on once the repo exists (NFlight org on GitHub).
+  # NFlight's shared tree. Its own hq.yaml says meetings filed there come in as pull requests.
   - name: nflight-hq
+    url: https://github.com/carterdawson/nflight-hq.git
     host: github
     attach: work
     aliases: [nflight]
-    enabled: false
 
   # BTT's repo, on BTT's GitLab. It runs in BTT's Claude account, so this account never clones, reads or
   # files into it: it shows in the tree by name only. The guard keeps BTT meetings out of this account,
