@@ -11,7 +11,8 @@ items:
       - source: plaud
         id: of_9d2e46b09126990a3c915c30dc3d3cde
     proposal:
-      by: none
-      reason: no rule matched
+      by: claude
+      target: nflight-hq:nflight
+      reason: Shaun and Patrick's sync covering most NFlight projects (Ascent V2, streamer, metrics, marketing, office) (high)
     status: pending
     queued_on: 2026-12-03T21:13:45.101Z
