@@ -13,7 +13,10 @@ exclude:
   # plaud_folders: [Private]
   # attendees: [someone@example.com]
   # attendee_domains: [example.com]
-  # titles: ["\\bexample\\b"]
+  titles:
+    - "\\bmbm\\b.*\\bscd\\b"   # MBM SCD guy talk, either word order
+    - "\\bscd\\b.*\\bmbm\\b"
+    - "\\bguy talk\\b"
 mounts:
   - name: shaun-hq
     url: https://github.com/carterdawson/shaun-hq.git
