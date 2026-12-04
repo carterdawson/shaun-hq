@@ -4,7 +4,16 @@
 # own corpus.yaml and pipeline: hq shows what's waiting in it and never writes to it.
 root: shaun-hq
 account: shaun        # the Claude account this tree runs as
-hq: ">=0.4.0"         # the hq tool version this tree needs (github.com/carterdawson/hq)
+hq: ">=0.5.2"         # the hq tool version this tree needs (github.com/carterdawson/hq)
+
+# Meetings that must never be read, in this account or any other. Checked from titles, times, Plaud folders and
+# the calendar before any transcript is fetched (a calendar event counts when a recording overlaps it by more
+# than half). An excluded recording is ledgered by id only and counted, never named. Same fields as a guard.
+exclude:
+  # plaud_folders: [Private]
+  # attendees: [someone@example.com]
+  # attendee_domains: [example.com]
+  # titles: ["\\bexample\\b"]
 mounts:
   - name: shaun-hq
     url: https://github.com/carterdawson/shaun-hq.git
